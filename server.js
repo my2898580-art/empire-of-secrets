@@ -5,9 +5,14 @@ const WebSocket = require("ws");
 const crypto = require("crypto");
 
 const {
-  assignRoles,
   MIN_PLAYERS,
-  MAX_PLAYERS
+  MAX_PLAYERS,
+  TOTAL_ROUNDS,
+  TIMERS,
+  createMatchState,
+  resolveRound,
+  startNextRound,
+  getFinalLeaderboard
 } = require("./game-engine");
 
 // ==========================================
@@ -32,12 +37,49 @@ app.get("/health", (req, res) => {
   });
 });
 
-// ==========================================
-// GAME CONFIGURATION
-// ==========================================
-
 const rooms = new Map();
 const ROOM_CODE_LENGTH = 5;
+
+// ==========================================
+// COMMUNICATION
+// ==========================================
+
+function send(socket, data) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(data));
+  }
+}
+
+function sendError(socket, message) {
+  send(socket, {
+    type: "error",
+    message
+  });
+}
+
+function broadcast(room, data) {
+  for (const player of room.players) {
+    if (player.connected) {
+      send(player.socket, data);
+    }
+  }
+}
+
+function getMatchPlayer(room, playerId) {
+  if (!room.match) return null;
+
+  return room.match.players.find(
+    (player) => player.id === playerId
+  );
+}
+
+function getRoundPlayer(room, playerId) {
+  if (!room.match) return null;
+
+  return room.match.round.assignments.find(
+    (item) => item.playerId === playerId
+  );
+}
 
 // ==========================================
 // ROOM UTILITIES
@@ -51,26 +93,11 @@ function createRoomCode() {
     code = "";
 
     for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
-      code += characters[
-        crypto.randomInt(0, characters.length)
-      ];
+      code += characters[crypto.randomInt(characters.length)];
     }
   } while (rooms.has(code));
 
   return code;
-}
-
-function send(socket, data) {
-  if (socket.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify(data));
-  }
-}
-
-function sendError(socket, message) {
-  send(socket, {
-    type: "error",
-    message
-  });
 }
 
 function getRoomState(room) {
@@ -92,16 +119,545 @@ function getRoomState(room) {
 }
 
 function broadcastRoom(room) {
-  const state = getRoomState(room);
+  broadcast(room, {
+    type: "room_update",
+    room: getRoomState(room)
+  });
+}
 
-  for (const player of room.players) {
-    if (player.connected) {
-      send(player.socket, {
-        type: "room_update",
-        room: state
+function cleanName(value) {
+  if (typeof value !== "string") return "";
+
+  return value
+    .trim()
+    .replace(/[<>]/g, "")
+    .slice(0, 18);
+}
+
+// ==========================================
+// TIMER MANAGEMENT
+// ==========================================
+
+function clearRoomTimer(room) {
+  if (room.timer) {
+    clearTimeout(room.timer);
+    room.timer = null;
+  }
+}
+
+function startPhaseTimer(room, seconds, callback) {
+  clearRoomTimer(room);
+
+  const endsAt = Date.now() + seconds * 1000;
+
+  room.match.round.endsAt = endsAt;
+
+  broadcast(room, {
+    type: "phase_timer",
+    phase: room.match.round.phase,
+    duration: seconds,
+    endsAt
+  });
+
+  room.timer = setTimeout(() => {
+    room.timer = null;
+    callback();
+  }, seconds * 1000);
+}
+
+// ==========================================
+// ROUND PLAYER INFORMATION
+// ==========================================
+
+function getPublicPlayers(room) {
+  return room.match.players.map((player) => ({
+    id: player.id,
+    name: player.name
+  }));
+}
+
+function getVoteSummary(room) {
+  const counts = {};
+
+  for (const player of room.match.players) {
+    counts[player.id] = 0;
+  }
+
+  for (const vote of room.match.round.votes) {
+    counts[vote.targetId] =
+      (counts[vote.targetId] || 0) + 1;
+  }
+
+  return room.match.players.map((player) => ({
+    playerId: player.id,
+    name: player.name,
+    votes: counts[player.id] || 0
+  }));
+}
+
+// ==========================================
+// DISCUSSION PHASE
+// ==========================================
+
+function startDiscussion(room) {
+  const round = room.match.round;
+
+  round.phase = "discussion";
+
+  broadcast(room, {
+    type: "phase_changed",
+    phase: "discussion",
+    roundNumber: room.match.currentRound,
+    totalRounds: TOTAL_ROUNDS,
+    players: getPublicPlayers(room)
+  });
+
+  startPhaseTimer(
+    room,
+    TIMERS.discussion,
+    () => startPublicVoting(room)
+  );
+}
+
+// ==========================================
+// PUBLIC VOTING PHASE
+// ==========================================
+
+function startPublicVoting(room) {
+  const round = room.match.round;
+
+  if (room.match.phase !== "in_progress") return;
+
+  round.phase = "public_voting";
+  round.votes = [];
+
+  broadcast(room, {
+    type: "phase_changed",
+    phase: "public_voting",
+    roundNumber: room.match.currentRound,
+    players: getPublicPlayers(room),
+    message: "Vote for the player you suspect is the Thief."
+  });
+
+  startPhaseTimer(
+    room,
+    TIMERS.publicVoting,
+    () => revealVotingResults(room)
+  );
+}
+
+function submitPublicVote(socket, targetId) {
+  const room = rooms.get(socket.roomCode);
+
+  if (!room || !room.match) {
+    sendError(socket, "Match not found.");
+    return;
+  }
+
+  const match = room.match;
+  const round = match.round;
+
+  if (match.phase !== "in_progress" ||
+      round.phase !== "public_voting") {
+    sendError(socket, "Public voting is not active.");
+    return;
+  }
+
+  const voterId = socket.playerId;
+
+  if (!getMatchPlayer(room, voterId)) {
+    sendError(socket, "You are not part of this match.");
+    return;
+  }
+
+  if (!getMatchPlayer(room, targetId)) {
+    sendError(socket, "Invalid vote target.");
+    return;
+  }
+
+  const alreadyVoted = round.votes.some(
+    (vote) => vote.voterId === voterId
+  );
+
+  if (alreadyVoted) {
+    sendError(socket, "You have already voted this round.");
+    return;
+  }
+
+  round.votes.push({
+    voterId,
+    targetId
+  });
+
+  send(socket, {
+    type: "vote_submitted",
+    message: "Your vote has been recorded."
+  });
+
+  const connectedPlayers = match.players.filter((player) => {
+    const roomPlayer = room.players.find(
+      (item) => item.id === player.id
+    );
+
+    return roomPlayer && roomPlayer.connected;
+  });
+
+  if (round.votes.length >= connectedPlayers.length) {
+    revealVotingResults(room);
+  }
+}
+
+// ==========================================
+// VOTING RESULTS
+// ==========================================
+
+function revealVotingResults(room) {
+  if (room.match.round.phase !== "public_voting") {
+    return;
+  }
+
+  clearRoomTimer(room);
+
+  const round = room.match.round;
+  const results = getVoteSummary(room);
+
+  round.phase = "voting_results";
+
+  broadcast(room, {
+    type: "voting_results",
+    roundNumber: room.match.currentRound,
+    results,
+    totalVotes: round.votes.length,
+    totalPlayers: room.match.players.length,
+    message: "Public voting results are revealed."
+  });
+
+  startPoliceGuess(room);
+}
+
+// ==========================================
+// POLICE OFFICIAL GUESS
+// ==========================================
+
+function startPoliceGuess(room) {
+  const round = room.match.round;
+
+  round.phase = "police_guess";
+  round.policeGuess = null;
+
+  const police = round.assignments.find(
+    (item) => item.role === "Police"
+  );
+
+  const policePlayer = room.players.find(
+    (player) => player.id === police.playerId
+  );
+
+  broadcast(room, {
+    type: "phase_changed",
+    phase: "police_guess",
+    roundNumber: room.match.currentRound,
+    message: "The Police is making the official guess."
+  });
+
+  if (policePlayer && policePlayer.connected) {
+    send(policePlayer.socket, {
+      type: "police_guess_required",
+      players: getPublicPlayers(room),
+      votingResults: getVoteSummary(room),
+      duration: TIMERS.policeGuess
+    });
+  }
+
+  startPhaseTimer(
+    room,
+    TIMERS.policeGuess,
+    () => finishRound(room, null)
+  );
+}
+
+function submitPoliceGuess(socket, targetId) {
+  const room = rooms.get(socket.roomCode);
+
+  if (!room || !room.match) {
+    sendError(socket, "Match not found.");
+    return;
+  }
+
+  const round = room.match.round;
+
+  if (room.match.phase !== "in_progress" ||
+      round.phase !== "police_guess") {
+    sendError(socket, "The official guess phase is not active.");
+    return;
+  }
+
+  const police = round.assignments.find(
+    (item) => item.role === "Police"
+  );
+
+  if (!police || police.playerId !== socket.playerId) {
+    sendError(socket, "Only the Police can make the official guess.");
+    return;
+  }
+
+  if (!getMatchPlayer(room, targetId)) {
+    sendError(socket, "Invalid guess target.");
+    return;
+  }
+
+  if (round.policeGuess !== null) {
+    sendError(socket, "The official guess has already been made.");
+    return;
+  }
+
+  round.policeGuess = targetId;
+
+  clearRoomTimer(room);
+  finishRound(room, targetId);
+}
+
+// ==========================================
+// ROUND RESULT AND SCORING
+// ==========================================
+
+function finishRound(room, policeGuessPlayerId) {
+  const match = room.match;
+  const round = match.round;
+
+  if (!match || match.phase !== "in_progress") return;
+  if (round.result) return;
+
+  clearRoomTimer(room);
+
+  try {
+    resolveRound(match, policeGuessPlayerId);
+
+    const result = round.result;
+
+    const playerNames = {};
+
+    for (const player of match.players) {
+      playerNames[player.id] = player.name;
+    }
+
+    const publicAssignments = round.assignments.map(
+      (assignment) => ({
+        playerId: assignment.playerId,
+        name: playerNames[assignment.playerId],
+        role: assignment.role
+      })
+    );
+
+    const resultData = {
+      type: "round_result",
+      roundNumber: match.currentRound,
+      totalRounds: TOTAL_ROUNDS,
+      thiefPlayerId: result.thiefPlayerId,
+      thiefName: playerNames[result.thiefPlayerId],
+      policePlayerId: result.policePlayerId,
+      policeName: playerNames[result.policePlayerId],
+      policeGuessPlayerId: result.policeGuessPlayerId,
+      policeGuessName: result.policeGuessPlayerId
+        ? playerNames[result.policeGuessPlayerId]
+        : null,
+      policeCorrect: result.policeCorrect,
+      thiefCaught: result.thiefCaught,
+      assignments: publicAssignments,
+      pointsByPlayer: result.pointsByPlayer,
+      cumulativeScores: { ...match.cumulativeScores }
+    };
+
+    broadcast(room, resultData);
+
+    if (match.currentRound === TOTAL_ROUNDS) {
+      startNextRound(match);
+
+      broadcast(room, {
+        type: "match_completed",
+        leaderboard: getFinalLeaderboard(match),
+        totalRounds: TOTAL_ROUNDS
+      });
+    } else {
+      broadcast(room, {
+        type: "next_round_ready",
+        completedRound: match.currentRound,
+        nextRound: match.currentRound + 1,
+        hostId: room.hostId
       });
     }
+
+  } catch (error) {
+    console.error("Round resolution error:", error);
+    broadcast(room, {
+      type: "game_error",
+      message: "There was a problem resolving this round."
+    });
   }
+}
+
+// ==========================================
+// START NEXT ROUND
+// ==========================================
+
+function advanceRound(socket) {
+  const room = rooms.get(socket.roomCode);
+
+  if (!room || !room.match) {
+    sendError(socket, "Match not found.");
+    return;
+  }
+
+  if (room.hostId !== socket.playerId) {
+    sendError(socket, "Only the host can start the next round.");
+    return;
+  }
+
+  if (room.match.phase !== "in_progress") {
+    sendError(socket, "The match is already complete.");
+    return;
+  }
+
+  if (!room.match.round.result) {
+    sendError(socket, "The current round has not finished.");
+    return;
+  }
+
+  try {
+    startNextRound(room.match);
+
+    startRound(room);
+
+  } catch (error) {
+    sendError(socket, error.message);
+  }
+}
+
+// ==========================================
+// START A ROUND
+// ==========================================
+
+function startRound(room) {
+  const match = room.match;
+  const round = match.round;
+
+  const playerNames = {};
+
+  for (const player of match.players) {
+    playerNames[player.id] = player.name;
+  }
+
+  // Each player receives only their own role.
+  for (const player of match.players) {
+    const roomPlayer = room.players.find(
+      (item) => item.id === player.id
+    );
+
+    if (!roomPlayer || !roomPlayer.connected) continue;
+
+    const assignment = round.assignments.find(
+      (item) => item.playerId === player.id
+    );
+
+    send(roomPlayer.socket, {
+      type: "role_assigned",
+      role: assignment.role,
+      roundNumber: match.currentRound,
+      totalRounds: TOTAL_ROUNDS
+    });
+  }
+
+  broadcast(room, {
+    type: "round_started",
+    roundNumber: match.currentRound,
+    totalRounds: TOTAL_ROUNDS,
+    players: getPublicPlayers(room),
+    cumulativeScores: { ...match.cumulativeScores }
+  });
+
+  startDiscussion(room);
+}
+
+// ==========================================
+// START MATCH
+// ==========================================
+
+function startMatch(socket) {
+  if (!socket.roomCode) {
+    sendError(socket, "You are not in a room.");
+    return;
+  }
+
+  const room = rooms.get(socket.roomCode);
+
+  if (!room) {
+    sendError(socket, "Room not found.");
+    return;
+  }
+
+  if (room.hostId !== socket.playerId) {
+    sendError(socket, "Only the host can start the match.");
+    return;
+  }
+
+  if (room.matchStarted) {
+    sendError(socket, "The match has already started.");
+    return;
+  }
+
+  const connectedPlayers = room.players.filter(
+    (player) =>
+      player.connected &&
+      player.socket.readyState === WebSocket.OPEN
+  );
+
+  if (
+    connectedPlayers.length < MIN_PLAYERS ||
+    connectedPlayers.length > MAX_PLAYERS
+  ) {
+    sendError(
+      socket,
+      `The match requires ${MIN_PLAYERS}–${MAX_PLAYERS} connected players.`
+    );
+    return;
+  }
+
+  try {
+    room.match = createMatchState(
+      connectedPlayers.map((player) => ({
+        id: player.id,
+        name: player.name
+      }))
+    );
+
+    room.matchStarted = true;
+
+    room.match.players.forEach((player) => {
+      playerNamesSafe(room, player.id);
+    });
+
+    broadcast(room, {
+      type: "game_started",
+      totalPlayers: connectedPlayers.length,
+      totalRounds: TOTAL_ROUNDS
+    });
+
+    startRound(room);
+
+    console.log(
+      `Match started in room ${room.code} with ${connectedPlayers.length} players.`
+    );
+
+  } catch (error) {
+    console.error("Match start error:", error);
+    sendError(socket, "Unable to start the match.");
+  }
+}
+
+function playerNamesSafe(room, playerId) {
+  return room.players.find(
+    (player) => player.id === playerId
+  )?.name || "Player";
 }
 
 // ==========================================
@@ -121,8 +677,6 @@ function removePlayer(socket) {
 
   if (!room) return;
 
-  // During a match, preserve the player's
-  // seat and secret role for possible reconnect.
   if (room.matchStarted) {
     const player = room.players.find(
       (item) => item.id === playerId
@@ -145,7 +699,6 @@ function removePlayer(socket) {
     return;
   }
 
-  // Transfer host to the next available player.
   if (!room.players.some(
     (player) => player.id === room.hostId
   )) {
@@ -153,15 +706,6 @@ function removePlayer(socket) {
   }
 
   broadcastRoom(room);
-}
-
-function cleanName(value) {
-  if (typeof value !== "string") return "";
-
-  return value
-    .trim()
-    .replace(/[<>]/g, "")
-    .slice(0, 18);
 }
 
 // ==========================================
@@ -196,6 +740,7 @@ function createRoom(socket, name) {
     players: [player],
     matchStarted: false,
     match: null,
+    timer: null,
     createdAt: Date.now()
   };
 
@@ -284,105 +829,6 @@ function joinRoom(socket, roomCode, name) {
 }
 
 // ==========================================
-// START MATCH
-// ==========================================
-
-function startMatch(socket) {
-  if (!socket.roomCode) {
-    sendError(socket, "You are not in a room.");
-    return;
-  }
-
-  const room = rooms.get(socket.roomCode);
-
-  if (!room) {
-    sendError(socket, "Room not found.");
-    return;
-  }
-
-  if (room.hostId !== socket.playerId) {
-    sendError(socket, "Only the host can start the match.");
-    return;
-  }
-
-  if (room.matchStarted) {
-    sendError(socket, "The match has already started.");
-    return;
-  }
-
-  const connectedPlayers = room.players.filter(
-    (player) =>
-      player.connected &&
-      player.socket.readyState === WebSocket.OPEN
-  );
-
-  if (
-    connectedPlayers.length < MIN_PLAYERS ||
-    connectedPlayers.length > MAX_PLAYERS
-  ) {
-    sendError(
-      socket,
-      `The match requires ${MIN_PLAYERS}–${MAX_PLAYERS} connected players.`
-    );
-    return;
-  }
-
-  try {
-    // Assign roles randomly on the server.
-    const assignments = assignRoles(
-      connectedPlayers.map((player) => ({
-        id: player.id
-      }))
-    );
-
-    room.matchStarted = true;
-
-    room.match = {
-      roundNumber: 1,
-      phase: "role_reveal",
-      assignments,
-      votes: [],
-      policeGuess: null,
-      result: null,
-      startedAt: Date.now()
-    };
-
-    // Send each player only their own role.
-    for (const player of connectedPlayers) {
-      const assignment = assignments.find(
-        (item) => item.playerId === player.id
-      );
-
-      send(player.socket, {
-        type: "role_assigned",
-        role: assignment.role,
-        roundNumber: 1
-      });
-
-      send(player.socket, {
-        type: "game_started",
-        roundNumber: 1,
-        totalPlayers: connectedPlayers.length,
-        players: connectedPlayers.map((item) => ({
-          id: item.id,
-          name: item.name
-        }))
-      });
-    }
-
-    broadcastRoom(room);
-
-    console.log(
-      `Match started in room ${room.code} with ${connectedPlayers.length} players.`
-    );
-
-  } catch (error) {
-    console.error("Match start error:", error);
-    sendError(socket, "Unable to start the match.");
-  }
-}
-
-// ==========================================
 // WEBSOCKET CONNECTION
 // ==========================================
 
@@ -416,23 +862,28 @@ wss.on("connection", (socket) => {
         break;
 
       case "join_room":
-        joinRoom(
-          socket,
-          data.roomCode,
-          data.name
-        );
+        joinRoom(socket, data.roomCode, data.name);
         break;
 
       case "leave_room":
         removePlayer(socket);
-
-        send(socket, {
-          type: "left_room"
-        });
+        send(socket, { type: "left_room" });
         break;
 
       case "start_game":
         startMatch(socket);
+        break;
+
+      case "submit_vote":
+        submitPublicVote(socket, data.targetId);
+        break;
+
+      case "police_guess":
+        submitPoliceGuess(socket, data.targetId);
+        break;
+
+      case "next_round":
+        advanceRound(socket);
         break;
 
       case "get_room": {
@@ -469,7 +920,7 @@ wss.on("connection", (socket) => {
 });
 
 // ==========================================
-// START SERVER
+// SERVER START
 // ==========================================
 
 const PORT = process.env.PORT || 3000;
