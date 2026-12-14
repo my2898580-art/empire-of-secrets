@@ -768,14 +768,17 @@ function renderPoliceGuessScreen() {
 
       if (!targetId) return;
 
-      policeGuessSubmitted = true;
-
-      sendMessage({
+            const sent = sendMessage({
         type: "police_guess",
         targetId
       });
 
-      renderWaitingScreen("Your official guess has been submitted.");
+      if (sent) {
+        policeGuessSubmitted = true;
+        renderWaitingScreen("Your official guess has been submitted.");
+      } else {
+        showGameNotice("Connection lost. Your guess was not submitted. Try again.", true);
+      }
     });
   });
 
