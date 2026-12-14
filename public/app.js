@@ -775,8 +775,7 @@ function renderPoliceGuessScreen() {
         targetId
       });
 
-      renderWaitingScreen("Your of
-ficial guess has been submitted.");
+      renderWaitingScreen("Your official guess has been submitted.");
     });
   });
 
