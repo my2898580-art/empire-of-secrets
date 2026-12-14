@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090b16">
+  <meta name="description" content="Enter the royal world of EMPIRE OF SECRETS.">
+  <title>EMPIRE OF SECRETS</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-crown">♛</span>
+        <span>EMPIRE <small>OF SECRETS</small></span>
+      </a>
+      <span class="connection-status" id="connectionStatus">
+        Connecting...
+      </span>
+    </header>
+
+    <main>
+      <section class="screen active" id="homeScreen">
+        <div class="hero">
+          <div class="hero-emblem">♛</div>
+          <p class="eyebrow">A GAME OF POWER & DECEPTION</p>
+          <h1>EMPIRE<br><span>OF SECRETS</span></h1>
+          <p class="hero-description">
+            Trust no one. Protect your identity.
+            Rule the empire.
+          </p>
+        </div>
+
+        <div class="panel entry-panel">
+          <label for="playerName">YOUR PLAYER NAME</label>
+          <input
+            id="playerName"
+            type="text"
+            maxlength="18"
+            placeholder="Enter your name"
+            autocomplete="nickname"
+          >
+
+          <button class="primary-button" id="createRoomBtn">
+            CREATE A ROOM
+          </button>
+
+          <div class="separator"><span>OR</span></div>
+
+          <label for="roomCodeInput">ROOM CODE</label>
+          <input
+            id="roomCodeInput"
+            type="text"
+            maxlength="5"
+            placeholder="Enter 5-character code"
+            autocomplete="off"
+          >
+
+          <button class="secondary-button" id="joinRoomBtn">
+            JOIN A ROOM
+          </button>
+
+          <p class="message" id="homeMessage" role="status"></p>
+        </div>
+
+        <p class="player-limit">
+          4–16 PLAYERS <span>•</span> FREE TO PLAY
+        </p>
+      </section>
+
+      <section class="screen" id="lobbyScreen">
+        <div class="lobby-heading">
+          <p class="eyebrow">THE EMPIRE AWAITS</p>
+          <h2>Royal Lobby</h2>
+          <p>Gather your players before the game begins.</p>
+        </div>
+
+        <div class="panel room-panel">
+          <div>
+            <span class="muted-label">ROOM CODE</span>
+            <div class="room-code-row">
+              <strong id="roomCodeDisplay">-----</strong>
+              <button class="small-button" id="copyCodeBtn">
+                COPY
+              </button>
+            </div>
+          </div>
+
+          <div class="player-count">
+            <strong id="playerCount">0</strong>
+            <span>/ 16 PLAYERS</span>
+          </div>
+        </div>
+
+        <div class="players-heading">
+          <h3>Players in the Empire</h3>
+          <span id="lobbyStatus">Waiting...</span>
+        </div>
+
+        <div class="player-grid" id="playerGrid">
+          <!-- Player cards are added by app.js -->
+        </div>
+
+        <div class="panel lobby-actions">
+          <p id="lobbyMessage" class="message" role="status">
+            Waiting for players to join...
+          </p>
+
+          <button class="primary-button" id="startGameBtn" disabled>
+            START GAME
+          </button>
+
+          <button class="text-button" id="leaveRoomBtn">
+            LEAVE ROOM
+          </button>
+        </div>
+      </section>
+
+      <section class="screen" id="gameScreen">
+        <div class="hero">
+          <div class="hero-emblem">♛</div>
+          <p class="eyebrow">THE GAME BEGINS</p>
+          <h2>Your empire awaits.</h2>
+          <p class="hero-description">
+            The royal mystery gameplay will appear here.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>EMPIRE OF SECRETS</span>
+      <span>THE THRONE IS NEVER SAFE</span>
+    </footer>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
