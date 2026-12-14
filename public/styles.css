@@ -488,3 +488,370 @@ button:disabled {
     font-size: 38px;
   }
 }
+
+/* ==========================================
+   EMPIRE OF SECRETS — GAMEPLAY INTERFACE
+========================================== */
+
+.game-header {
+  text-align: center;
+  padding: 28px 10px 22px;
+}
+
+.game-header h2 {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: clamp(29px, 7vw, 42px);
+  margin: 8px 0;
+}
+
+.game-subtitle {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.round-indicator {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 8px 18px;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.game-panel,
+.player-list-panel {
+  margin-bottom: 17px;
+}
+
+.game-panel {
+  text-align: center;
+}
+
+.game-panel h3,
+.player-list-panel h3 {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: 21px;
+  margin-bottom: 12px;
+}
+
+.game-panel p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.role-card-small {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin-bottom: 17px;
+  padding: 17px 20px;
+  border-color: rgba(216, 180, 106, 0.45);
+}
+
+.role-card-small h3 {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: 22px;
+  margin: 5px 0;
+}
+
+.role-card-small p {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.role-card-symbol {
+  min-width: 55px;
+  height: 55px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(216, 180, 106, 0.12);
+  color: var(--gold-bright);
+  font-size: 34px;
+}
+
+.role-reveal-panel {
+  text-align: center;
+  padding: 35px 20px;
+  border-color: rgba(216, 180, 106, 0.5);
+  animation: revealRole 0.8s ease;
+}
+
+.role-symbol-large {
+  color: var(--gold-bright);
+  font-size: 90px;
+  margin: 12px 0;
+  text-shadow: 0 0 35px rgba(216, 180, 106, 0.35);
+}
+
+.role-reveal-panel h1 {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: 38px;
+  margin: 12px 0;
+}
+
+.role-reveal-panel > p:not(.eyebrow) {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.secret-warning {
+  margin-top: 25px;
+  padding: 13px;
+  border-radius: 10px;
+  background: rgba(216, 180, 106, 0.08);
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.timer-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 22px auto 0;
+  padding: 13px;
+  max-width: 260px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(216, 180, 106, 0.06);
+}
+
+.timer-panel span,
+.timer-panel small {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+
+.timer-panel strong {
+  color: var(--gold-bright);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-icon {
+  color: var(--gold);
+  font-size: 48px;
+  margin-bottom: 12px;
+  text-shadow: 0 0 25px rgba(216, 180, 106, 0.25);
+}
+
+.loading-symbol {
+  color: var(--gold-bright);
+  font-size: 60px;
+  margin-bottom: 15px;
+  animation: royalPulse 2s infinite;
+}
+
+.game-player-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.game-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px;
+  background: rgba(9, 11, 22, 0.55);
+  border: 1px solid rgba(216, 180, 106, 0.12);
+  border-radius: 10px;
+}
+
+.game-player-row strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.mini-avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #29253a;
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: 16px;
+}
+
+.vote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 17px;
+}
+
+.vote-button,
+.guess-button {
+  min-width: 0;
+  min-height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: rgba(9, 11, 22, 0.65);
+  color: var(--text);
+  transition: 0.2s ease;
+}
+
+.vote-button strong,
+.guess-button strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.vote-button small,
+.guess-button small {
+  color: var(--gold);
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+
+.vote-button:hover:not(:disabled),
+.guess-button:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--gold);
+  background: rgba(216, 180, 106, 0.1);
+}
+
+.vote-button:disabled {
+  opacity: 0.5;
+}
+
+.result-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 2px;
+  border-bottom: 1px solid rgba(216, 180, 106, 0.12);
+  font-size: 12px;
+}
+
+.result-row:last-child {
+  border-bottom: none;
+}
+
+.result-row strong {
+  overflow-wrap: anywhere;
+}
+
+.result-row span {
+  flex-shrink: 0;
+  color: var(--gold-bright);
+  font-weight: 700;
+}
+
+.result-celebration {
+  border-color: rgba(216, 180, 106, 0.55);
+  padding: 30px 20px;
+}
+
+.animated-reaction {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: clamp(23px, 6vw, 34px);
+  animation: reactionPop 0.7s ease both;
+  text-shadow: 0 0 20px rgba(216, 180, 106, 0.3);
+}
+
+.winner-panel {
+  padding: 35px 20px;
+  border-color: rgba(216, 180, 106, 0.6);
+}
+
+.winner-name {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+  font-size: clamp(30px, 8vw, 46px);
+  margin: 15px 0;
+  overflow-wrap: anywhere;
+}
+
+#gameNotice {
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(216, 180, 106, 0.08);
+}
+
+@keyframes revealRole {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes royalPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes reactionPop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 600px) {
+  .game-header {
+    padding-top: 20px;
+  }
+
+  .game-player-list {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .role-card-small {
+    padding: 14px;
+  }
+
+  .role-symbol-large {
+    font-size: 75px;
+  }
+
+  .role-reveal-panel h1 {
+    font-size: 32px;
+  }
+}
+
+@media (max-width: 360px) {
+  .game-player-list,
+  .vote-grid {
+    grid-template-columns: 1fr;
+  }
+}
