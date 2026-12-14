@@ -1,0 +1,19 @@
+
+{
+  "name": "empire-of-secrets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A free real-time multiplayer royal mystery game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
